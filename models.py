@@ -1,14 +1,12 @@
-# models.py
+import torch
 import torch.nn as nn
-import torch.nn.functional as F
 
 class MLP(nn.Module):
-    def __init__(self):
+    def __init__(self, in_dim=28*28, hidden=128, num_classes=10):
         super().__init__()
-        self.fc1 = nn.Linear(28*28, 128)
-        self.fc2 = nn.Linear(128, 10)
-
-    def forward(self, x):
-        x = x.view(-1, 28*28)
-        x = F.relu(self.fc1(x))
-        return self.fc2(x)  # logits
+        self.net = nn.Sequential(
+            nn.Flatten(),
+            nn.Linear(in_dim, hidden), nn.ReLU(inplace=True),
+            nn.Linear(hidden, num_classes),
+        )
+    def forward(self, x): return self.net(x)

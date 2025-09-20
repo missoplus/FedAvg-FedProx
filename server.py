@@ -1,57 +1,83 @@
 # server.py
-import os, time, csv
-import numpy as np
+import os, csv, time
 import flwr as fl
+import numpy as np
 
-def aggregate_eval_metrics(eval_metrics):
-    # eval_metrics: [(num_examples, metrics_dict), ...]
-    accs = [float(m["acc"]) for (n, m) in eval_metrics if isinstance(m, dict) and "acc" in m]
-    if not accs:
-        return {}
-    return {"acc_mean": float(np.mean(accs)), "acc_std": float(np.std(accs))}
+def make_eval_agg(recorder):
+    def _agg(eval_metrics_list):
+        """
+        Flower در نسخه‌های جدید این آرگومان را معمولاً به شکل List[Dict[str, Scalar]] می‌دهد.
+        ولی برای سازگاری، اگر tuple یا EvaluateRes هم بود پوشش می‌دهیم.
+        """
+        accs = []
+
+        for item in eval_metrics_list:
+            metrics = None
+            # حالت رایج جدید: Dict[str, Scalar]
+            if isinstance(item, dict):
+                metrics = item
+            # برخی نسخه‌ها: Tuple[client, Dict]
+            elif isinstance(item, tuple) and len(item) == 2 and isinstance(item[1], dict):
+                metrics = item[1]
+            # نسخه‌های قدیمی: Tuple[client, EvaluateRes] با فیلد .metrics
+            elif isinstance(item, tuple) and len(item) == 2 and hasattr(item[1], "metrics"):
+                metrics = item[1].metrics
+
+            if metrics is None:
+                continue
+            if "acc" in metrics:
+                try:
+                    accs.append(float(metrics["acc"]))
+                except Exception:
+                    pass
+
+        if not accs:
+            # اگر متریکی نبود، چیزی برنگردان
+            return {}
+
+        m = float(np.mean(accs))
+        s = float(np.std(accs, ddof=0))
+        recorder.append((m, s))
+        print(f"[server] Round {len(recorder)} agg eval -> {{'acc_mean': {m:.4f}, 'acc_std': {s:.4f}}}")
+        return {"acc_mean": m, "acc_std": s}
+    return _agg
+
+def write_csv(history, strategy_name):
+    ts = int(time.time())
+    path = f"history_{strategy_name}_{ts}.csv"
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["round", "acc_mean", "acc_std"])
+        for r, (m, s) in enumerate(history, start=1):
+            w.writerow([r, m, s])
+    print(f"[server] wrote {path}")
 
 def main():
-    server_addr = os.getenv("SERVER_ADDR", "127.0.0.1:8081")
-    num_clients = int(os.getenv("NUM_CLIENTS", "3"))
-    rounds = int(os.getenv("ROUNDS", "3"))
-    strategy_name = os.getenv("STRATEGY", "fedavg").lower()  # fedavg | fedprox
-    prox_mu = float(os.getenv("PROX_MU", "0.0"))
+    addr = os.getenv("SERVER_ADDR","127.0.0.1:8081")
+    num_clients = int(os.getenv("NUM_CLIENTS","3"))
+    rounds = int(os.getenv("ROUNDS","3"))
+    strategy_name = os.getenv("STRATEGY","fedavg").lower()
+    prox_mu = float(os.getenv("PROX_MU","0.0"))
 
-    # CSV برای لاگ متریک‌ها
-    logfile = f"history_{strategy_name}_{int(time.time())}.csv"
-    with open(logfile, "w", newline="") as f:
-        csv.writer(f).writerow(["round", "acc_mean", "acc_std"])
+    eval_hist = []
 
-    round_counter = {"r": 0}
-    def eval_metrics_agg_fn(eval_metrics):
-        agg = aggregate_eval_metrics(eval_metrics)
-        if agg:
-            round_counter["r"] += 1
-            with open(logfile, "a", newline="") as f:
-                csv.writer(f).writerow([round_counter["r"], agg["acc_mean"], agg["acc_std"]])
-            print(f"[server] Round {round_counter['r']} agg eval -> {agg}")
-        return agg
-
-    def on_fit_config_fn(rnd: int):
-        cfg = {"epochs": 1}
-        if strategy_name == "fedprox":
-            cfg["prox_mu"] = prox_mu  # به کلاینت می‌گوید ترم پروکس را فعال کند
-        return cfg
-
-    strategy = fl.server.strategy.FedAvg(
+    strategy_obj = fl.server.strategy.FedAvg(
         fraction_fit=1.0,
         min_fit_clients=num_clients,
         min_available_clients=num_clients,
-        on_fit_config_fn=on_fit_config_fn,
-        evaluate_metrics_aggregation_fn=eval_metrics_agg_fn,
+        on_fit_config_fn=lambda rnd: {"epochs": 1, "prox_mu": prox_mu},
+        evaluate_metrics_aggregation_fn=make_eval_agg(eval_hist),
     )
 
-    print(f"[server] {strategy_name.upper()} on {server_addr} (clients={num_clients}, rounds={rounds}, prox_mu={prox_mu})")
+    print(f"[server] {strategy_name.upper()} on {addr} (clients={num_clients}, rounds={rounds}, prox_mu={prox_mu})")
     fl.server.start_server(
-        server_address=server_addr,
-        strategy=strategy,
+        server_address=addr,
+        strategy=strategy_obj,
         config=fl.server.ServerConfig(num_rounds=rounds),
     )
 
-if __name__ == "__main__":
+    # پس از اتمام آموزش
+    write_csv(eval_hist, strategy_name)
+
+if __name__=="__main__":
     main()
