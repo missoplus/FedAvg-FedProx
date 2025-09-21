@@ -22,7 +22,7 @@ class FedClient(fl.client.NumPyClient):
         self.model = MLP().to(DEVICE)
         self.tl, self.te = tl, te
 
-    def get_parameters(self, config):  # ← Flower این را با keyword arg می‌خواند
+    def get_parameters(self, config):  # ← Flower calls this with keyword argument
         return [p.detach().cpu().numpy() for p in self.model.state_dict().values()]
 
     def set_parameters(self, params):

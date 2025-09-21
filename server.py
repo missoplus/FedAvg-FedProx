@@ -6,20 +6,20 @@ import numpy as np
 def make_eval_agg(recorder):
     def _agg(eval_metrics_list):
         """
-        Flower در نسخه‌های جدید این آرگومان را معمولاً به شکل List[Dict[str, Scalar]] می‌دهد.
-        ولی برای سازگاری، اگر tuple یا EvaluateRes هم بود پوشش می‌دهیم.
+        In newer versions of Flower, this argument is usually given as List[Dict[str, Scalar]].
+        But for compatibility, we also handle tuple or EvaluateRes formats.
         """
         accs = []
 
         for item in eval_metrics_list:
             metrics = None
-            # حالت رایج جدید: Dict[str, Scalar]
+            # Common new case: Dict[str, Scalar]
             if isinstance(item, dict):
                 metrics = item
-            # برخی نسخه‌ها: Tuple[client, Dict]
+            # Some versions: Tuple[client, Dict]
             elif isinstance(item, tuple) and len(item) == 2 and isinstance(item[1], dict):
                 metrics = item[1]
-            # نسخه‌های قدیمی: Tuple[client, EvaluateRes] با فیلد .metrics
+            # Older versions: Tuple[client, EvaluateRes] with a .metrics field
             elif isinstance(item, tuple) and len(item) == 2 and hasattr(item[1], "metrics"):
                 metrics = item[1].metrics
 
@@ -32,7 +32,7 @@ def make_eval_agg(recorder):
                     pass
 
         if not accs:
-            # اگر متریکی نبود، چیزی برنگردان
+            # If there are no metrics, return nothing
             return {}
 
         m = float(np.mean(accs))
@@ -76,7 +76,7 @@ def main():
         config=fl.server.ServerConfig(num_rounds=rounds),
     )
 
-    # پس از اتمام آموزش
+    # After training is finished
     write_csv(eval_hist, strategy_name)
 
 if __name__=="__main__":

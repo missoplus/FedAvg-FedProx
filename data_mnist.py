@@ -37,8 +37,8 @@ def load_mnist_per_client(
     num_clients: int = 3,
     batch_size: int = 64,
     root: str = "./data",
-    download: bool = False,      # فقط Client 0 True بده
-    partition: str = "iid",      # "iid" یا "dirichlet"
+    download: bool = False,      # Only Client 0 should set this to True
+    partition: str = "iid",      # "iid" or "dirichlet"
     alpha: float = 0.3,
     seed: int = 42,
 ) -> Tuple[List[DataLoader], DataLoader]:
