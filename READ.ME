@@ -1,0 +1,43 @@
+FedAvg: plain weight averaging.
+
+FedProx: same as FedAvg but with a proximal term (μ) to keep local models closer to the global one (stabilizes non-IID).
+
+ ran sweep experiments:
+
+Varied number of clients, rounds, epochs, and Dirichlet α.
+
+Showed how IID (balanced) vs non-IID (heterogeneous) partitions affect results.
+
+
+The pipeline works:
+
+run_all.py launches the server and clients together.
+
+server.py instantiates FedCOT, runs Flower, and writes history_fedcot_*.csv.
+
+client.py trains/evaluates locally.
+
+data_mnist.py splits MNIST IID vs Dirichlet non-IID.
+
+models.py defines a simple MLP.
+
+utils_xor.py contains demo crypto (XOR) tools — not yet connected, but ready for later.
+
+CSV outputs confirm:
+
+Rounds executed successfully.
+
+Losses per round recorded.
+
+
+The plot compares FedAvg and FedProx across multiple runs.
+
+FedAvg learns faster and achieves higher accuracy in this setup.
+
+FedProx grows more slowly but is designed to be more stable under non-IID data.
+
+The CSV table shows one run of FedAvg:
+
+Accuracy improves from ~79% in round 1 to 91% in round 10.
+
+The standard deviation is nearly zero, meaning all clients reached similar accuracy
